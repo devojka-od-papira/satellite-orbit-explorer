@@ -10,12 +10,17 @@ line, it then adds the new element sets to the archive in data/archive/
 
 CelesTrak asks clients not to download the same data more than once every two
 hours; GP data is updated a few times a day at most. The refresh workflow runs
-every 6 hours, and every run of one UTC day keeps that day's window.
+every 6 hours, and every run of one UTC day keeps that day's window. A server
+error (5xx), a timeout or a dropped connection is tried again after 60 s and
+180 s (RETRY_WAITS_S); a refusal (4xx) never is.
 """
 
 import argparse
+import http.client
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,6 +36,7 @@ USER_AGENT = (
 STALE_DAYS = 3  # flag records whose epoch is this far from the window start
 MIN_HOURS_BETWEEN_DOWNLOADS = 2  # CelesTrak: the same data at most every 2 hours
 TOO_SOON_EXIT_CODE = 3
+RETRY_WAITS_S = (60, 180)  # after a server error or timeout; 3 tries in all
 
 
 class TooSoon(RuntimeError):
@@ -77,10 +83,43 @@ def same_refresh(
     return old_start == new_start and load_elements(old_data) == load_elements(new_data)
 
 
-def fetch_text(url: str) -> str:
+def transient(error: Exception) -> bool:
+    """A failure worth trying again: a server error (5xx), a timeout, or a
+    connection dropped before or during the answer. A refusal (4xx, e.g. 403
+    or 429 when CelesTrak limits a client) is not, since asking again would
+    only make it worse."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code >= 500
+    return isinstance(
+        error,
+        (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+            http.client.IncompleteRead,
+        ),
+    )
+
+
+def fetch_text(url: str, waits_s: tuple[float, ...] = RETRY_WAITS_S) -> str:
+    """The body at url, trying again after each wait in ``waits_s`` when the
+    failure is transient. A server error delivers no data, so a retry is not a
+    second download in CelesTrak's sense."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read().decode()
+
+    def get() -> str:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read().decode()
+
+    for wait in waits_s:
+        try:
+            return get()
+        except Exception as error:
+            if not transient(error):
+                raise
+            print(f"{url}: {error}; trying again in {wait:.0f} s", file=sys.stderr)
+            time.sleep(wait)
+    return get()  # the last try; its failure is the run's
 
 
 def fetch_record(norad: int) -> tuple[dict, list[str]]:
