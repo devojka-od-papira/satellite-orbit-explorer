@@ -1,5 +1,6 @@
 """fetch.py with CelesTrak replaced by canned responses: no network in tests."""
 
+import http.client
 import json
 import shutil
 from datetime import UTC, datetime
@@ -276,7 +277,15 @@ def server(monkeypatch):
     return answers, calls, waits
 
 
-@pytest.mark.parametrize("failure", [http_error(500), http_error(503), TimeoutError()])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        http_error(500),
+        http_error(503),
+        TimeoutError(),
+        http.client.IncompleteRead(b"partial"),
+    ],
+)
 def test_a_transient_failure_is_tried_again(server, failure):
     answers, calls, waits = server
     answers += [failure, "data"]

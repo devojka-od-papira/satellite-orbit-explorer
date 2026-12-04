@@ -430,7 +430,9 @@ element sets to the [archive](#element-set-archive) (`--no-archive` skips
 that). It warns when an epoch is more than 3 days from the window start.
 CelesTrak asks for no more than one download of the same data every two
 hours, so the script refuses to download again within 2 hours (`--force`
-overrides).
+overrides). If CelesTrak answers with a server error (5xx), times out or drops
+the connection, the script tries again after 60 s and then 180 s, and fails
+only if the third try fails too. A refusal (4xx) is never retried.
 
 A GitHub Actions workflow (`.github/workflows/refresh.yml`) does this every 6
 hours: CelesTrak publishes new element sets a few times a day, and one

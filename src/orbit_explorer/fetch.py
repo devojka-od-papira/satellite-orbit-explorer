@@ -10,10 +10,13 @@ line, it then adds the new element sets to the archive in data/archive/
 
 CelesTrak asks clients not to download the same data more than once every two
 hours; GP data is updated a few times a day at most. The refresh workflow runs
-every 6 hours, and every run of one UTC day keeps that day's window.
+every 6 hours, and every run of one UTC day keeps that day's window. A server
+error (5xx), a timeout or a dropped connection is tried again after 60 s and
+180 s (RETRY_WAITS_S); a refusal (4xx) never is.
 """
 
 import argparse
+import http.client
 import json
 import sys
 import time
@@ -81,12 +84,21 @@ def same_refresh(
 
 
 def transient(error: Exception) -> bool:
-    """A failure worth trying again: a server error (5xx), a timeout or a
-    dropped connection. A refusal (4xx, e.g. 403 or 429 when CelesTrak limits
-    a client) is not, since asking again would only make it worse."""
+    """A failure worth trying again: a server error (5xx), a timeout, or a
+    connection dropped before or during the answer. A refusal (4xx, e.g. 403
+    or 429 when CelesTrak limits a client) is not, since asking again would
+    only make it worse."""
     if isinstance(error, urllib.error.HTTPError):
         return error.code >= 500
-    return isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError))
+    return isinstance(
+        error,
+        (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+            http.client.IncompleteRead,
+        ),
+    )
 
 
 def fetch_text(url: str, waits_s: tuple[float, ...] = RETRY_WAITS_S) -> str:
@@ -94,19 +106,20 @@ def fetch_text(url: str, waits_s: tuple[float, ...] = RETRY_WAITS_S) -> str:
     failure is transient. A server error delivers no data, so a retry is not a
     second download in CelesTrak's sense."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    for attempt in range(len(waits_s) + 1):
+
+    def get() -> str:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read().decode()
+
+    for wait in waits_s:
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                return response.read().decode()
+            return get()
         except Exception as error:
-            if attempt == len(waits_s) or not transient(error):
+            if not transient(error):
                 raise
-            print(
-                f"{url}: {error}; trying again in {waits_s[attempt]:.0f} s",
-                file=sys.stderr,
-            )
-            time.sleep(waits_s[attempt])
-    raise AssertionError("unreachable")
+            print(f"{url}: {error}; trying again in {wait:.0f} s", file=sys.stderr)
+            time.sleep(wait)
+    return get()  # the last try; its failure is the run's
 
 
 def fetch_record(norad: int) -> tuple[dict, list[str]]:
