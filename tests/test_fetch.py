@@ -234,3 +234,70 @@ def test_stale_records_from_manifest():
         ],
     }
     assert fetch.stale_records(manifest) == ["OLD (+11.0 d)"]
+
+
+# ---------- Trying again after a transient failure ----------
+
+
+class FakeResponse:
+    def __init__(self, body: str):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self.body.encode()
+
+
+def http_error(code: int):
+    import urllib.error
+
+    return urllib.error.HTTPError("https://celestrak.org", code, "", {}, None)
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """urlopen answering from a list: an exception is raised, a str returned."""
+    answers, calls, waits = [], [], []
+
+    def urlopen(request, timeout):
+        calls.append(request.full_url)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return FakeResponse(answer)
+
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(fetch.time, "sleep", waits.append)
+    return answers, calls, waits
+
+
+@pytest.mark.parametrize("failure", [http_error(500), http_error(503), TimeoutError()])
+def test_a_transient_failure_is_tried_again(server, failure):
+    answers, calls, waits = server
+    answers += [failure, "data"]
+    assert fetch.fetch_text("https://celestrak.org/x") == "data"
+    assert len(calls) == 2
+    assert waits == [fetch.RETRY_WAITS_S[0]]
+
+
+def test_it_gives_up_after_the_last_wait(server):
+    answers, calls, waits = server
+    answers += [http_error(500)] * 3
+    with pytest.raises(fetch.urllib.error.HTTPError):
+        fetch.fetch_text("https://celestrak.org/x")
+    assert len(calls) == 3
+    assert waits == list(fetch.RETRY_WAITS_S)
+
+
+@pytest.mark.parametrize("code", [403, 404, 429])
+def test_a_refusal_is_not_tried_again(server, code):
+    answers, calls, waits = server
+    answers += [http_error(code), "data"]
+    with pytest.raises(fetch.urllib.error.HTTPError):
+        fetch.fetch_text("https://celestrak.org/x")
+    assert len(calls) == 1 and waits == []

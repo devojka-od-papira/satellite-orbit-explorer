@@ -16,6 +16,8 @@ every 6 hours, and every run of one UTC day keeps that day's window.
 import argparse
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,6 +33,7 @@ USER_AGENT = (
 STALE_DAYS = 3  # flag records whose epoch is this far from the window start
 MIN_HOURS_BETWEEN_DOWNLOADS = 2  # CelesTrak: the same data at most every 2 hours
 TOO_SOON_EXIT_CODE = 3
+RETRY_WAITS_S = (60, 180)  # after a server error or timeout; 3 tries in all
 
 
 class TooSoon(RuntimeError):
@@ -77,10 +80,33 @@ def same_refresh(
     return old_start == new_start and load_elements(old_data) == load_elements(new_data)
 
 
-def fetch_text(url: str) -> str:
+def transient(error: Exception) -> bool:
+    """A failure worth trying again: a server error (5xx), a timeout or a
+    dropped connection. A refusal (4xx, e.g. 403 or 429 when CelesTrak limits
+    a client) is not, since asking again would only make it worse."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code >= 500
+    return isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError))
+
+
+def fetch_text(url: str, waits_s: tuple[float, ...] = RETRY_WAITS_S) -> str:
+    """The body at url, trying again after each wait in ``waits_s`` when the
+    failure is transient. A server error delivers no data, so a retry is not a
+    second download in CelesTrak's sense."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read().decode()
+    for attempt in range(len(waits_s) + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.read().decode()
+        except Exception as error:
+            if attempt == len(waits_s) or not transient(error):
+                raise
+            print(
+                f"{url}: {error}; trying again in {waits_s[attempt]:.0f} s",
+                file=sys.stderr,
+            )
+            time.sleep(waits_s[attempt])
+    raise AssertionError("unreachable")
 
 
 def fetch_record(norad: int) -> tuple[dict, list[str]]:
