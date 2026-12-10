@@ -70,6 +70,23 @@ def stale_records(manifest: dict) -> list[str]:
     return stale
 
 
+def merge_decision(published: dict, proposed: dict) -> tuple[bool, str]:
+    """Whether the refresh workflow may merge its own PR, and why, from the
+    manifest on main (``published``) and the refreshed one (``proposed``).
+
+    Once a day: the first refresh whose window day is later than main's is
+    merged; later refreshes of that day only update the PR, which the next
+    day's first refresh merges. Stale elements always wait for a person."""
+    stale = stale_records(proposed)
+    if stale:
+        return False, "stale elements: " + ", ".join(stale)
+    old = datetime.fromisoformat(published["reference_start_utc"])
+    new = datetime.fromisoformat(proposed["reference_start_utc"])
+    if new <= old:
+        return False, f"main already shows {old:%Y-%m-%d}"
+    return True, f"main shows {old:%Y-%m-%d}, this refresh {new:%Y-%m-%d}"
+
+
 def same_refresh(
     old_data: Path,
     old_manifest: Path,

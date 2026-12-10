@@ -439,16 +439,25 @@ hours: CelesTrak publishes new element sets a few times a day, and one
 download a day missed some of them. Every run of one UTC day keeps that day's
 window. It runs the tests on the new data, then opens a pull request (or
 updates the open one) titled "Refresh GP data from CelesTrak (date)". The PR
-description lists that day's model differences and passes over Belgrade.
-Merging it publishes the 3D viewer for the new day; once a day is enough. The
+description lists that day's model differences and passes over Belgrade. The
 figures and numbers in this README stay at their documented date.
+
+- **It merges itself once a day.** The first refresh of a new window day
+  waits for CI on its exact commit, merges the PR, and starts CI and the
+  3D viewer's build on main. Later refreshes of that day update a new PR,
+  which the next day's first refresh merges. The PR description says which
+  will happen.
+- **A person decides when the elements are stale.** If an element set is
+  more than 3 days from the window start, or CI fails, the PR stays open.
+  Setting the repository variable `REFRESH_AUTO_MERGE` to `false` leaves every
+  refresh PR for review.
 
 - **Needs a repository setting.** To let the workflow open PRs, turn on "Allow
   GitHub Actions to create and approve pull requests" under Settings → Actions
   → General.
 - **Stale data is flagged.** If an element set is more than 3 days from the
-  window start, the PR title ends in "stale elements" and the description
-  starts with a warning.
+  window start, the PR title ends in "stale elements", the description
+  starts with a warning, and the PR is not merged automatically.
 - **Nothing new, no commit.** A run that finds the same element sets as the
   open PR (or main, without one) and the same window day stops there, so the
   PR and CI only move when the data does.

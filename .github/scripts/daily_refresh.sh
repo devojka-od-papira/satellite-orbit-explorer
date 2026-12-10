@@ -4,6 +4,13 @@
 # that finds nothing new (the same element sets, the same window day) stops
 # without a commit, so the PR and CI only move when the data does.
 #
+# Once a day the workflow merges its own PR: the first refresh of a new window
+# day, if no element set is stale, after CI passes on the exact commit
+# (fetch.merge_decision). It then starts CI and the Pages build on main, which
+# a merge made with GITHUB_TOKEN would not trigger. Stale elements, a failed
+# CI or AUTO_MERGE=0 (the repository variable REFRESH_AUTO_MERGE=false) leave
+# the PR open for a person.
+#
 # fetch.py also adds every new element set to the archive in data/archive/
 # (orbit_explorer.archive), which keeps the history the daily data replaces.
 #
@@ -155,6 +162,28 @@ if stale:
     print(f"Epoch more than {STALE_DAYS} days from the window start: {', '.join(stale)}")
 PY
 )
+# Merge it ourselves? Decided against main's manifest (HEAD is still main).
+git show HEAD:data/inputs/data_manifest.json > "$WORK/main_manifest.json"
+DECISION=$(python - "$WORK/main_manifest.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from orbit_explorer.elements import MANIFEST_PATH
+from orbit_explorer.fetch import merge_decision
+
+merge, why = merge_decision(
+    json.loads(Path(sys.argv[1]).read_text()), json.loads(MANIFEST_PATH.read_text())
+)
+print(("merge" if merge else "wait") + " " + why)
+PY
+)
+if [ "${AUTO_MERGE:-1}" != 1 ]; then DECISION="wait auto-merge is turned off"; fi
+MERGE_NOTE="Left open for review: ${DECISION#wait }."
+if [ "${DECISION%% *}" = merge ]; then
+  MERGE_NOTE="The refresh workflow merges this PR once CI passes (${DECISION#merge })."
+fi
+
 WARNING=""
 if [ -n "$STALE" ]; then
   TITLE="$TITLE: stale elements"
@@ -168,7 +197,7 @@ Refresh of the GP elements for the four satellites. The propagation
 window moves to **$DAY 00:00 UTC**. All tests pass on the new data.
 
 Merging publishes the 3D viewer for the new day. The README figures and
-numbers stay at their documented date.
+numbers stay at their documented date. $MERGE_NOTE
 
 \`\`\`
 $(cat "$WORK/fetch.txt")
@@ -211,6 +240,7 @@ EOF
 if [ "${DRY_RUN:-}" = 1 ]; then
   echo "--- DRY RUN: would commit data/inputs and open or update a PR ---"
   echo "Title: $TITLE"
+  echo "Auto-merge: $DECISION"
   cat "$WORK/body.md"
   exit 0
 fi
@@ -223,6 +253,7 @@ git config user.email "$BOT_EMAIL"
 git switch -C "$BRANCH"
 git add "${DATA[@]}" data/archive
 git commit -m "$TITLE"
+SHA=$(git rev-parse HEAD)
 git push --force-with-lease="$BRANCH:$REMOTE_SHA" origin "$BRANCH"
 
 # Pull requests opened with GITHUB_TOKEN do not trigger other workflows, so
@@ -239,3 +270,31 @@ elif ! gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$
     "create and approve pull requests' in Settings > Actions > General."
   exit 1
 fi
+
+# 6. Merge, once a day. CI must pass on this very commit first, and the merge
+#    names that commit, so nothing untested reaches main.
+if [ "${DECISION%% *}" != merge ]; then
+  echo "Not merging: ${DECISION#wait }."
+  exit 0
+fi
+PR=$(pr_number)
+CI_RUN=""
+for _ in $(seq 30); do # the dispatched run can take a moment to appear
+  CI_RUN=$(gh run list --workflow ci.yml --branch "$BRANCH" --event workflow_dispatch \
+    --json databaseId,headSha --jq "[.[] | select(.headSha == \"$SHA\")][0].databaseId // empty")
+  if [ -n "$CI_RUN" ]; then break; fi
+  sleep 10
+done
+if [ -z "$CI_RUN" ]; then
+  echo "::error::No CI run found for $SHA; PR #$PR is left open."
+  exit 1
+fi
+if ! gh run watch "$CI_RUN" --interval 30 --exit-status > /dev/null; then
+  echo "::error::CI failed on $SHA; PR #$PR is left open."
+  exit 1
+fi
+gh pr merge "$PR" --merge --match-head-commit "$SHA"
+git push origin --delete "$BRANCH"
+gh workflow run ci.yml --ref main
+gh workflow run pages.yml --ref main
+echo "Merged PR #$PR (${DECISION#merge }); CI and Pages started on main."

@@ -310,3 +310,44 @@ def test_a_refusal_is_not_tried_again(server, code):
     with pytest.raises(fetch.urllib.error.HTTPError):
         fetch.fetch_text("https://celestrak.org/x")
     assert len(calls) == 1 and waits == []
+
+
+# ---------- Merging its own PR ----------
+
+
+def manifest_for(day: str, epoch: str | None = None) -> dict:
+    m = json.loads(MANIFEST_PATH.read_text())
+    m["reference_start_utc"] = f"{day}T00:00:00Z"
+    for rec in m["source_records"]:
+        rec["epoch_utc"] = epoch or f"{day}T03:00:00Z"
+    return m
+
+
+def test_the_first_fresh_refresh_of_a_new_day_is_merged():
+    merge, why = fetch.merge_decision(
+        manifest_for("2026-12-08"), manifest_for("2026-12-09")
+    )
+    assert merge
+    assert why == "main shows 2026-12-08, this refresh 2026-12-09"
+
+
+def test_a_later_refresh_of_the_same_day_waits_for_the_next():
+    merge, why = fetch.merge_decision(
+        manifest_for("2026-12-09"), manifest_for("2026-12-09")
+    )
+    assert not merge
+    assert why == "main already shows 2026-12-09"
+
+
+def test_stale_elements_wait_for_a_person():
+    stale = manifest_for("2026-12-09", epoch="2026-12-05T00:00:00Z")
+    merge, why = fetch.merge_decision(manifest_for("2026-12-08"), stale)
+    assert not merge
+    assert why.startswith("stale elements: ") and "(+4.0 d)" in why
+
+
+def test_an_older_window_is_never_merged():
+    merge, _ = fetch.merge_decision(
+        manifest_for("2026-12-09"), manifest_for("2026-12-08")
+    )
+    assert not merge
