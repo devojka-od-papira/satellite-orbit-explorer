@@ -4,7 +4,8 @@ on:
   schedule:
     # every 6 hours, off the hour as GitHub asks. CelesTrak publishes new
     # element sets a few times a day; one download a day missed some. The
-    # archive keeps every set; the PR is updated and merged as before.
+    # archive keeps every set. The first fresh refresh of each day merges its
+    # own PR once CI passes (see .github/scripts/daily_refresh.sh).
     - cron: "17 */6 * * *"
   workflow_dispatch:
 
@@ -20,7 +21,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40 # includes waiting for CI before the daily merge
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,3 +35,6 @@ jobs:
       - run: .github/scripts/daily_refresh.sh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # set the repository variable REFRESH_AUTO_MERGE to false to review
+          # every refresh PR by hand
+          AUTO_MERGE: ${{ vars.REFRESH_AUTO_MERGE == 'false' && '0' || '1' }}
