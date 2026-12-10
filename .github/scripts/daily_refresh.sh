@@ -179,6 +179,9 @@ print(("merge" if merge else "wait") + " " + why)
 PY
 )
 if [ "${AUTO_MERGE:-1}" != 1 ]; then DECISION="wait auto-merge is turned off"; fi
+# A stale day needs a person, so make it show in the run summary. Waiting for
+# the next day is normal and stays quiet.
+if [ -n "$STALE" ]; then echo "::warning::PR left open for review. $STALE"; fi
 MERGE_NOTE="Left open for review: ${DECISION#wait }."
 if [ "${DECISION%% *}" = merge ]; then
   MERGE_NOTE="The refresh workflow merges this PR once CI passes (${DECISION#merge })."
@@ -294,7 +297,11 @@ if ! gh run watch "$CI_RUN" --interval 30 --exit-status > /dev/null; then
   exit 1
 fi
 gh pr merge "$PR" --merge --match-head-commit "$SHA"
-git push origin --delete "$BRANCH"
 gh workflow run ci.yml --ref main
 gh workflow run pages.yml --ref main
+# The repository deletes merged branches itself; delete it here only if it
+# is still there (the setting may be off), and never fail the run over it.
+if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+  git push origin --delete "$BRANCH" || true
+fi
 echo "Merged PR #$PR (${DECISION#merge }); CI and Pages started on main."
