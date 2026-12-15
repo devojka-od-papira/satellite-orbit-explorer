@@ -1,52 +1,52 @@
 {
-  "assembled_on_utc": "2026-12-14",
-  "retrieved_utc": "2026-12-14T14:04:57Z",
+  "assembled_on_utc": "2026-12-15",
+  "retrieved_utc": "2026-12-15T13:56:31Z",
   "format": "GP JSON using OMM field names (native CelesTrak API download, 4 satellites)",
-  "provenance_note": "Native CelesTrak GP JSON, one query per satellite (gp.php?CATNR=<id>&FORMAT=JSON), retrieved on 2026-12-14. Epochs range from 2026-12-11 13:38 to 2026-12-14 06:00 UTC. No orbital model conversion was performed.",
-  "reference_start_utc": "2026-12-14T00:00:00Z",
+  "provenance_note": "Native CelesTrak GP JSON, one query per satellite (gp.php?CATNR=<id>&FORMAT=JSON), retrieved on 2026-12-15. Epochs range from 2026-12-14 11:45 to 2026-12-15 07:15 UTC. No orbital model conversion was performed.",
+  "reference_start_utc": "2026-12-15T00:00:00Z",
   "source_records": [
     {
       "norad_cat_id": 64541,
       "object_name": "PULSAR-0",
-      "epoch_utc": "2026-12-14T06:00:20.602944Z",
+      "epoch_utc": "2026-12-15T07:15:55.384704Z",
       "source_url": "https://celestrak.org/NORAD/elements/gp.php?CATNR=64541&FORMAT=JSON",
       "source_representation": "Native CelesTrak GP JSON (OMM field names)",
       "tle_lines_same_element_set": [
-        "1 64541U 25135P   26348.25023846  .00002054  00000+0  95297-4 0  9995",
-        "2 64541  97.4846 101.4890 0001479 281.4281  78.6788 15.21179044 82198"
+        "1 64541U 25135P   26349.30272436  .00001826  00000+0  85078-4 0  9995",
+        "2 64541  97.4845 102.5350 0001463 273.7894  86.3174 15.21183064 82357"
       ]
     },
     {
       "norad_cat_id": 59598,
       "object_name": "GSAT0225 (GALILEO 29)",
-      "epoch_utc": "2026-12-11T13:38:33.055296Z",
+      "epoch_utc": "2026-12-14T11:45:46.791360Z",
       "source_url": "https://celestrak.org/NORAD/elements/gp.php?CATNR=59598&FORMAT=JSON",
       "source_representation": "Native CelesTrak GP JSON (OMM field names)",
       "tle_lines_same_element_set": [
-        "1 59598U 24079A   26345.56843814 -.00000007  00000+0  00000+0 0  9993",
-        "2 59598  55.2416  96.1244 0001816 182.0599 186.7151  1.70474955 16342"
+        "1 59598U 24079A   26348.49012490  .00000007  00000+0  00000+0 0  9995",
+        "2 59598  55.2433  96.0430 0001748 185.9843 175.9074  1.70475013 16390"
       ]
     },
     {
       "norad_cat_id": 38652,
       "object_name": "SES-5",
-      "epoch_utc": "2026-12-13T14:13:33.959424Z",
+      "epoch_utc": "2026-12-14T22:43:22.166112Z",
       "source_url": "https://celestrak.org/NORAD/elements/gp.php?CATNR=38652&FORMAT=JSON",
       "source_representation": "Native CelesTrak GP JSON (OMM field names)",
       "tle_lines_same_element_set": [
-        "1 38652U 12036A   26347.59275416  .00000053  00000+0  00000+0 0  9993",
-        "2 38652   0.0449  29.2211 0001890 232.1052  39.3367  1.00272354 46255"
+        "1 38652U 12036A   26348.94678433  .00000055  00000+0  00000+0 0  9991",
+        "2 38652   0.0448  27.8637 0001991 234.6090 166.9830  1.00273213 46269"
       ]
     },
     {
       "norad_cat_id": 42738,
       "object_name": "QZS-2 (MICHIBIKI-2)",
-      "epoch_utc": "2026-12-14T05:30:10.726848Z",
+      "epoch_utc": "2026-12-14T13:21:26.059104Z",
       "source_url": "https://celestrak.org/NORAD/elements/gp.php?CATNR=42738&FORMAT=JSON",
       "source_representation": "Native CelesTrak GP JSON (OMM field names)",
       "tle_lines_same_element_set": [
-        "1 42738U 17028A   26348.22929082 -.00000114  00000+0  00000+0 0  9994",
-        "2 42738  39.1572 240.4965 0756611 269.5204 160.2352  1.00290047  9424"
+        "1 42738U 17028A   26348.55655161 -.00000113  00000+0  00000+0 0  9993",
+        "2 42738  39.1566 240.4916 0756571 269.5241 278.3927  1.00289972  9423"
       ]
     }
   ],
